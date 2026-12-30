@@ -1,0 +1,4 @@
+replicate,samples,t_start_ns,t_end_ns
+unbound_pMHC_HSD_pH65,8659,10.0,24.866
+unbound_pMHC_HSD_pH65_r2,16430,3.488,45.927
+unbound_pMHC_HSD_pH65_r3,27032,0.0,45.256

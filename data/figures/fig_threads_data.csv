@@ -1,0 +1,5 @@
+ntomp,ns_per_day,constant_ph_pct,host_cores,cgroup_quota,affinity
+2,9.578,4.0,32,10,32
+4,12.051,3.0,32,10,32
+8,13.264,2.1,32,10,32
+32,1.46,7.6,32,10,32

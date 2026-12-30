@@ -1,0 +1,5 @@
+run,atoms,ns_per_day,usd_per_ns,gpu_wait_pct,constant_ph_pct
+complex_HSD_pH65,273966,14.244,0.2559,23.3,1.8
+complex_HSD_pH74,273966,14.065,0.2592,23.7,1.7
+unbound_pMHC_HSD_pH65,56684,72.09,0.0506,17.5,6.4
+unbound_pMHC_HSD_pH74,56684,74.184,0.0491,13.3,6.6

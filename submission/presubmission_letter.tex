@@ -1,0 +1,75 @@
+% LiveCoMS presubmission letter.
+% The journal caps this at one page and will not review a submission that has
+% not been approved on the strength of it. Recompile and check it still fits
+% after any edit: tectonic -X compile presubmission_letter.tex
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{parskip}
+\usepackage[hidelinks]{hyperref}
+\pagestyle{empty}
+
+\begin{document}
+
+\noindent
+Smyan Reddy and Jinto Fong, Lambert High School, Suwanee, Georgia, USA \\
+\href{mailto:mathlete.world@gmail.com}{mathlete.world@gmail.com}
+
+\vspace{0.8em}
+\noindent
+To the Editors, \emph{Living Journal of Computational Molecular Science}
+
+\vspace{0.8em}
+
+\noindent
+We would like to submit a Lessons Learned article, \emph{A constant-pH
+molecular dynamics protocol for resolving per-site protonation change at a T
+cell receptor--peptide--MHC interface}.
+
+\textbf{Scope.} Calorimetry reports how many protons a complex exchanges on
+binding, but not which residues exchange them. We placed 29 ionizable sites of
+the A6 T cell receptor bound to Tax/HLA-A*02:01 under constant-pH
+$\lambda$-dynamics in the GROMACS constant-pH fork and attempted to decompose
+that net linkage per site. At pH 7.4 the prediction agrees with the
+calorimetric value within the within-trajectory block error. At pH 6.5 it does
+not resolve, the free pMHC leg fails our own charge-regulation cross-check, and
+16 of 29 sites are undetermined or pinned. Our trajectories are 10 ns against
+the microsecond timescale Buslaev and co-workers report as necessary for
+CHARMM36m.
+
+\textbf{Why Lessons Learned.} The transferable content is the protocol and the
+failures rather than the thermodynamics. Three findings should matter to anyone
+using this fork. The simulation pH must equal the state-1 histidine reference
+pKa; set differently, runs finish normally and yield uninterpretable numbers,
+which cost us a generation of runs and which our scripts now refuse to repeat.
+We fixed convergence criteria before seeing the data and report what failed
+them instead of widening them. Containers report host core count rather than
+their own cgroup CPU quota, which cost a measured factor of 9.1 in throughput.
+
+\textbf{Relation to existing work.} Aho and co-workers established the method
+and Buslaev and co-workers characterised its sampling requirements; neither
+applies it to an assembled TCR--pMHC complex, and published simulations of this
+interface fix protonation states before the run.
+
+\textbf{Adaptation.} Not adapted from a published article. Parts of the
+Introduction and Methods are reworked from our own unpublished
+science-competition documents on this project, which were not peer reviewed.
+
+\textbf{Author expertise.} We are high school students. This is our own work,
+run on personal machines, free-tier cloud GPUs and a small amount of rented GPU
+time, with no institutional allocation and no senior co-author. We raise this
+plainly because it bears on how you may wish to assign reviewers.
+
+\textbf{Update plan.} We will maintain the article on GitHub. The first
+substantive update should report longer trajectories and a run-to-run
+uncertainty term across independently seeded replicates. If we become unable to
+maintain it, we consent to the journal's policy on assigning successors.
+
+\textbf{License.} We propose CC BY 4.0. The manuscript, analysis code, figure
+data and simulation inputs are at
+\url{https://github.com/smyanator/tcr-pmhc-cphmd}.
+
+\vspace{0.8em}
+\noindent
+Smyan Reddy and Jinto Fong
+
+\end{document}

@@ -1,0 +1,839 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%% LiveCoMS Lessons Learned article
+%%% Class and bibliography style from
+%%% https://github.com/livecomsjournal/article_templates
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\documentclass[9pt,lessons]{livecoms}
+
+\usepackage[version=4]{mhchem}
+\usepackage{siunitx}
+\DeclareSIUnit\Molar{M}
+\usepackage[italic]{mathastext}
+\usepackage{booktabs}
+\graphicspath{{figures/}}
+
+% This class sets two columns about 88 mm wide, and the long GROMACS mdp
+% keywords below do not fit one. They carry \allowbreak at each hyphen, which
+% breaks the line without inserting a hyphen of its own, so a reader can still
+% copy the keyword out of the PDF intact. \emergencystretch lets TeX loosen a
+% last-resort line rather than run it into the margin: measured over the whole
+% manuscript, 1.5em is the smallest value that leaves no overfull line.
+\emergencystretch=1.5em
+
+\newcommand{\versionnumber}{0.1}
+\newcommand{\githubrepository}{\url{https://github.com/smyanator/tcr-pmhc-cphmd}}
+
+\title{A constant-pH molecular dynamics protocol for resolving per-site
+protonation change at a T cell receptor--peptide--MHC interface
+[Article v\versionnumber]}
+
+\author[1*]{Smyan Reddy}
+\author[1]{Jinto Fong}
+\affil[1]{Lambert High School, Suwanee, Georgia, USA}
+
+\corr{mathlete.world@gmail.com}{SR}
+
+\orcid{Smyan Reddy}{0009-0001-6068-7540}
+% Jinto Fong has no ORCID iD. The submission portal asks for one per author,
+% so either register one before submitting or leave that field blank there.
+
+\blurb{This LiveCoMS document is maintained online on GitHub at
+\githubrepository; to provide feedback, suggestions, or help improve it,
+please visit the GitHub repository and participate via the issue tracker.}
+
+\pubDOI{10.XXXX/YYYYYYY}
+\pubvolume{<volume>}
+\pubissue{<issue>}
+\pubyear{<year>}
+\articlenum{<number>}
+\datereceived{Day Month Year}
+\dateaccepted{Day Month Year}
+
+\begin{document}
+
+\begin{frontmatter}
+\maketitle
+
+\begin{abstract}
+Isothermal titration calorimetry measures the net proton exchange
+associated with biomolecular complex formation, but cannot identify the
+residues undergoing protonation changes. Here, we used constant-pH
+molecular dynamics to treat protonation as a dynamical variable at 29
+ionizable sites in the A6 T cell receptor bound to the Tax peptide
+presented by HLA-A*02:01. This approach decomposes the overall proton
+linkage into contributions from individual sites across the recognition
+interface. At pH 7.4, we predicted a release of $0.366 \pm 0.061$ protons at
+His151. Isothermal titration calorimetry reports $0.28 \pm 0.01$
+protons for the complex as a whole, so the two quantities differ in
+scope. We did not sum the signed contributions of all 29 tracked sites,
+and a single site can account for the measured exchange only if the
+remainder cancel, which we have not shown. Reported
+uncertainties are within-trajectory sampling precision and exclude
+between-run and systematic model error. However, sampling remains
+limited by the 10 ns trajectory duration, such that the acidic bound
+state is described by a range of values rather than a single converged
+estimate. These results provide an explicit workflow for resolving
+protonation linkage in large immune complexes.
+\end{abstract}
+
+\end{frontmatter}
+
+\section{Introduction}
+
+Solid tumors generate an acidic extracellular environment. In rodent
+glioma models, extracellular pH has been reported to range from 6.62 to
+6.76 in rats and from 6.74 to 6.84 in mice, compared with values of 7.17
+to 7.22 and 7.20 to 7.21, respectively, in normal brain
+tissue~\cite{mishra2024}. More broadly, tumor extracellular pH values
+% NEEDS A CITATION: the 5.5 to 7.0 interval is currently unsourced.
+have been reported to range from approximately 5.5 to 7.0. We used pH
+6.5 in the simulations. This lies below both rodent glioma ranges quoted
+above and towards the acidic end of the broader reported interval, so it
+represents a more acidic condition than the measured glioma means rather
+than a typical one.
+
+Peptide--MHC class I complexes are sensitive to pH, with greater
+stability at neutral than at acidic pH~\cite{stryhn1996}. Consistent
+with this observation, three of four class I molecules examined showed a
+significant loss of complex stability at low pH~\cite{reich1997}.
+Computational studies have further investigated the contribution of
+ionizable residues to MHC class I stability. Narzi and co-workers showed
+that protonation of Glu-45 and Glu-63 in the B pocket modulates peptide
+binding strength in a peptide- and subtype-dependent manner, reducing
+the interaction energy of pArg-2 in B*2705/pLMP2 by approximately
+\SI{24}{\kilo\joule\per\mole} relative to
+B*2705/pVIPR~\cite{narzi2008}. Fabian and co-workers also identified
+histidines, particularly His116, as determinants of complex
+stability~\cite{fabian2008}.
+
+To our knowledge, protonation has not been treated as a dynamical
+variable across an assembled TCR--pMHC complex to decompose a measured
+net proton linkage into contributions from individual sites. In
+conventional molecular dynamics simulations, protonation states must be
+assigned before the simulation begins. Saikia and co-workers, for
+example, assumed extreme protonation states for key residues at the two
+pH values examined and used the H++ server for their initial
+assignment~\cite{saikia2022}. Constant pH molecular dynamics avoids this
+assumption by allowing protonation states to fluctuate as continuous
+variables coupled to a proton bath~\cite{aho2022}.
+
+Isothermal titration calorimetry of the same A6 TCR system measures a
+net release of 0.28 protons upon binding at pH
+7.4~\cite{armstrong2007}. This value reflects the sum of contributions
+from individual protonation sites. However, the identity of these sites and the extent to which their
+contributions change as extracellular pH decreases toward 6.5 remain
+unknown. The protocol below was designed to address these questions. We
+do not report a structural analysis of the tracked sites, so this work
+assigns linkage to a residue without establishing the structural
+origin of that assignment.
+
+This work provides a reproducible protocol for applying constant-pH
+$\lambda$-dynamics to an assembled immune complex. Fixed-protonation
+simulations of MHC systems, such as that of Saikia and
+co-workers~\cite{saikia2022}, cannot capture binding-linked protonation
+change. Constant-pH studies do assess convergence: Buslaev and
+co-workers~\cite{buslaev2022} examine sampling and accuracy in this same
+CHARMM36m implementation. What we add is the application of such checks
+site by site across an assembled TCR--pMHC complex. We also describe how
+OpenMP thread count and container configuration were set, which allowed
+the whole workflow to be executed and benchmarked on rented
+consumer-grade GPUs without a dedicated high-performance computing
+allocation.
+
+These contributions should be separated from what the work inherits. The
+constant-pH engine, the CHARMM36m constant-pH force field and the
+phbuilder preparation steps are taken as distributed and are cited
+where used. What we add is the pH and reference-pKa consistency check,
+the pre-declared convergence gate, the opposite-start comparison and the
+cgroup-aware thread setting. Of these, the opposite-start comparison and
+the thread setting were tested here; the gate thresholds were applied
+but not calibrated against longer runs, and the consistency check is
+enforced rather than validated.
+
+\section{Theory and Methods}
+
+\subsection{Systems and starting structures}
+
+Starting coordinates were obtained from the RCSB Protein Data Bank. The
+bound complex, 1AO7, consists of the A6 T cell receptor bound to the Tax
+peptide presented by HLA-A*02:01 in complex with
+$\beta_2$-microglobulin~\cite{garboczi1996}. The two unbound reference
+systems were generated by removing chains from the same structure,
+ensuring that the bound and unbound states had identical coordinates,
+force field parameters, and preparation histories. The free pMHC system
+retained chains A, B, and C, whereas the free TCR system retained chains
+D and E. Constructing both unbound systems from the bound structure matches the
+starting coordinates of the shared atoms. It does not remove
+structure-dependent differences from the linkage calculation. Relaxation
+of each partner after dissociation is itself part of the binding-linked
+protonation change and has to be sampled, so an unbound reference that
+remains in a bound-like conformation biases the linkage towards zero.
+
+Two additional systems were used as controls. The wild-type PD-1/PD-L1
+complex (4ZQK) served as a negative control because its sole histidine,
+His107 of PD-1, is located \SI{15.66}{\angstrom} from PD-L1. We do not
+state the distance metric, and a separation of this size does not
+exclude long-range electrostatic or conformational coupling, so this is
+better described as a distal-site comparison than as a negative control
+with an established null. A single histidine in an AAHAA
+pentapeptide in water served as the reference pKa control. We report no
+results for either control in this work. The AAHAA system is what would
+show that the histidine parameters, the pH and reference-pKa rule, the
+barrier height and the thresholded estimator together recover the
+intended free-histidine pKa, so the comparison between our simulated
+free pKa and experiment rests on a calibration we do not demonstrate
+here. Likewise, the absence of spurious linkage at a non-interfacial
+histidine is asserted from the structure rather than measured.
+
+Table~\ref{tab:systems} summarizes the composition of each production
+system. It is important to distinguish between titratable sites present
+in the structure and those explicitly tracked in the simulation: of the
+213 sites in the bound complex that are titratable in principle, 29 were
+included in $\lambda$-dynamics. Every summed quantity we report is
+therefore the linkage of those 29 tracked sites, not of the complex. The
+remaining 184 groups were held at fixed protonation and their
+contribution is unbounded: groups that stay largely ionized can still
+shift by hundredths of a proton on binding, and many such shifts can sum
+to a magnitude comparable to the values reported here. Their fixed
+charges also set the electrostatic environment in which the tracked
+sites titrate, so longer sampling of the same model would not remove
+either effect.
+
+\begin{table*}[tb]
+\centering
+\caption{Production systems. ``Titratable'' counts ionizable groups
+present in the structure; ``tracked'' counts those placed under
+$\lambda$-dynamics in these runs.}
+\label{tab:systems}
+\begin{tabular}{lccccc}
+\toprule
+System & Chains & Residues & Titratable & Tracked & Histidines \\
+\midrule
+Bound 1AO7 & A--E    & 833 & 213 & 29 & 23 \\
+Free pMHC  & A, B, C & 384 & 117 & 20 & 17 \\
+Free TCR   & D, E    & 449 &  96 &  9 &  6 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Force field and preparation}
+
+Systems were prepared using phbuilder.
+% NEEDS CITATIONS: phbuilder, CHARMM36m, the constant-pH CHARMM parameter
+% set and CHARMM TIP3P are named below without primary references. Simulations were performed using
+the CHARMM36m force field modified for constant-pH molecular dynamics,
+\texttt{charmm36-\allowbreak mar2019-\allowbreak cphmd.ff}, and CHARMM TIP3P water. The
+parameter files \texttt{ffbonded.itp}, \texttt{ffnonbonded.itp}, and
+\texttt{atomtypes.atp} were byte-identical to those in the official
+constant-pH distribution. The five modified atom types with the ``n''
+suffix were also present and used. We adopt them as distributed and do
+not test their effect on rotamer sampling here.
+
+System preparation was performed sequentially by structure preparation,
+\texttt{phbuilder} \texttt{gentopol}, solvation and box construction,
+\texttt{phbuilder} \texttt{neutralize}, and \texttt{phbuilder} \texttt{genparams}. All
+systems were prepared at a NaCl concentration of
+\SI{0.15}{\mole\per\litre}.
+
+\subsection{Lambda-dynamics setup}
+
+Each titratable residue was represented by a single atom collection.
+Histidine was modeled as a three-state residue, with separate $\lambda$
+coordinates for the HSD, HSE and HSP states, constrained to sum to
+unity. Each histidine therefore contributed two independent degrees of
+freedom. Aspartate, glutamate and lysine were modeled as two-state
+residues, each with a single $\lambda$ coordinate. The bound complex
+thus contained 76 $\lambda$ coordinates: 69 coordinates from 23
+histidines, 6 coordinates from two aspartates, three glutamates and one
+lysine, and 1 buffer coordinate.
+
+Reference pKa values of 3.65, 4.25 and 10.4 were used for aspartate,
+glutamate and lysine, respectively, based on the CHARMM36m constant-pH
+force field parameter set. For histidine, three reference values were
+assigned, corresponding to its three states, with the free-amino-acid
+reference value set to 6.54~\cite{thurlkill2006}. A barrier of
+\SI{5.0}{\kilo\joule\per\mole} was applied to each titratable atom
+collection, whereas no barrier was applied to the buffer collection. The
+$\lambda$-particle mass and $\lambda$ coupling time were set to
+\SI{5.0}{\atomicmassunit} and \SI{0.5}{\pico\second}, respectively.
+The mdp files set \texttt{lambda-\allowbreak dynamics-\allowbreak update-nst} to 500, which at a
+\SI{2}{\femto\second} step is \SI{1}{\pico\second}. That interval is
+longer than the $\lambda$ coupling time, and we have not established
+from the source whether it sets the $\lambda$ integration step or only
+the interval at which the charges are refreshed.
+
+The net system charge was maintained using a titratable buffer particle
+with a charge ranging from $-0.5$ to $+0.5$ and a buffer multiplier of
+59, nominally a capacity of about $\pm 29.5$ elementary charges. We do
+not report buffer placement, per-system buffer counts, or the summed
+buffer charge over time, so we cannot show that compensation stayed far
+from saturation, nor that it behaved alike in the bound and free boxes,
+whose volumes differ considerably. Both charge and multistate constraints were enabled. Initial
+$\lambda$ values were set to the neutral histidine state (0.0 1.0 0.0),
+1.0 for aspartate and glutamate, 0.0 for lysine, and 0.5 for the buffer.
+
+\subsection{The pH and reference-pKa invariant}
+
+A critical constraint in this fork is that the simulation pH,
+\texttt{lambda-\allowbreak dynamics-\allowbreak simulation-ph}, must match the state-1
+reference pKa of the histidine group,
+\texttt{lambda-\allowbreak dynamics-\allowbreak group-\allowbreak type3-\allowbreak state-1-\allowbreak reference-pka}. Thus, for
+simulations at pH 6.5, both parameters must be set to 6.5, whereas for
+simulations at pH 7.4, both must be set to 7.4. Altering either
+parameter independently yields runs that complete normally but produce
+values that cannot be interpreted meaningfully. Earlier runs generated
+with inconsistent values of these parameters were therefore discarded.
+The run scripts now prevent execution when the two values differ, and
+any reimplementation should enforce this check before \texttt{grompp}.
+We enforce this rule empirically and do not derive it. We do not
+identify the energy term in which the reference pKa enters in this fork,
+and the AAHAA calibration that would separate an implementation
+convention from a change of Hamiltonian between the two pH conditions is
+not reported here. Any pKa value and the inter-pH derivative below
+inherit that uncertainty.
+
+\subsection{Equilibration and production}
+
+Each system was energy minimized and subsequently equilibrated for
+\SI{100}{\pico\second} in the NVT ensemble and \SI{100}{\pico\second} in
+the NPT ensemble, with position restraints applied and $\lambda$ held
+fixed throughout equilibration. Production simulations were initiated
+from the final NPT configuration with $\lambda$ free and without
+position restraints.
+
+Production parameters were kept constant across all simulations. These
+included a \SI{2}{\femto\second} time step, LINCS constraints on hydrogen
+bonds, and particle-mesh Ewald electrostatics with a real-space cutoff
+of \SI{1.2}{\nano\metre} and a Fourier spacing of
+\SI{0.14}{\nano\metre}. Van der Waals interactions were calculated with a
+\SI{1.2}{\nano\metre} cutoff and force switching initiated at
+\SI{1.0}{\nano\metre}. Temperature was maintained at \SI{300}{\kelvin}
+using velocity-rescaling coupling applied to the whole system, with
+$\tau_T = \SI{0.5}{\pico\second}$, whereas pressure was controlled
+isotropically at \SI{1}{\bar} using C-rescale coupling, with $\tau_p =
+\SI{5.0}{\pico\second}$. Compressed coordinates were written every
+\SI{50}{\pico\second}. Production simulations were run for
+\SI{10}{\nano\second} unless stated otherwise. Velocities were not regenerated at the start of continuation runs. In
+our setup, restarting with \texttt{grompp} from coordinates alone with
+\texttt{gen-vel = no} gave zero velocities and LINCS failure within
+approximately 1000 steps. All continuations therefore used \texttt{-cpi}
+to restore particle, coupling and $\lambda$ state, which a checkpoint is
+needed for in any case.
+
+\subsection{Protonation estimator}
+
+Protonation populations were defined as described by the method
+authors~\cite{aho2022}. A state was considered protonated when its
+$\lambda$ value exceeded 0.8 and deprotonated when the complementary
+$\lambda$ value exceeded 0.8. For three-state histidine the complementary
+quantity is the combined neutral population, $\lambda_\mathrm{HSD} +
+\lambda_\mathrm{HSE}$, so a frame in which neither the protonated nor the
+combined neutral value exceeds 0.8 falls into neither class. We do not
+report how many frames this excludes, nor the share of frames at
+intermediate $\lambda$ for any site, so the sensitivity of each fraction
+to the 0.8 cutoff is untested. Thresholded fractions, mean $\lambda$ and
+mean charge are distinct quantities, and the replicate figure below
+reports standard deviations of raw $\lambda$ rather than of thresholded
+fractions. Lambda trajectories were output by
+\texttt{gmx cphmd} at intervals of \SI{1}{\pico\second}. The buffer
+coordinate was excluded from all residue-level statistics. Its identity
+was verified using three criteria: it was absent from
+\texttt{lambda\allowbreak reference.dat}, the number of residue collections plus one
+buffer collection matched the atom-collection count specified in the mdp
+file, and the mdp file specified \texttt{buffer-residue}\allowbreak\ \texttt{= yes} for this
+collection.
+
+The first 20 percent of each trajectory was discarded as burn-in.
+Because this fraction was chosen conventionally rather than inferred
+from the data, we assessed its effect by recomputing the main results
+using burn-in fractions ranging from 0 to 50 percent.
+
+\subsection{Uncertainty and the convergence gate}
+
+We report two error estimates. Block standard errors are calculated
+using five non-overlapping blocks, which after the 20 percent burn-in is
+about \SI{1.6}{\nano\second} per block for a \SI{10}{\nano\second}
+run. Five blocks give four degrees of freedom, so the standard error is
+itself uncertain by roughly a third, and we do not show that the block
+length exceeds the correlation times of the series. Autocorrelation-corrected errors are
+calculated using an effective sample size, $n_\mathrm{eff}$, derived
+from the integrated autocorrelation time, $\tau$, of the $\lambda$
+series. The two estimates differ when $\tau$ is long relative to the
+block length, providing a diagnostic of insufficient sampling.
+
+We defined convergence criteria before inspecting the data and did not
+modify them afterwards. A site was classified as determined if it showed
+at least 50 dominant-state transitions, $n_\mathrm{eff} \geq 30$, and
+drift below 2$\sigma$ over the trajectory. Sites with
+$n_\mathrm{eff} < 30$ or drift above 2$\sigma$ were classified as
+marginal. Sites with fewer than 50 transitions, $n_\mathrm{eff} < 10$,
+or drift above 3$\sigma$ were classified as not determined. Sites with a
+protonated fraction within 0.02 of either extreme and
+$n_\mathrm{eff} \geq 100$ were reported as pinned. Such sites are not
+expected to titrate over the sampled range and should therefore show
+zero transitions, which is the correct result rather than evidence of
+failed convergence. We did not consider absolute drift below 0.02 as
+drift, because $\sigma$ is poorly defined for near-constant series. A
+classification of determined refers to convergence within a single
+trajectory. Reproducibility across independent runs can only be assessed
+using replicates. The classes as written overlap, since a site with
+$n_\mathrm{eff} < 10$ also has $n_\mathrm{eff} < 30$, and a drift above
+3$\sigma$ is also above 2$\sigma$. We apply the first rule that matches,
+in the order pinned, not determined, marginal, determined. We do not
+state which outputs each class permits, and the headline values below
+are reported without reference to the class of the site that produced
+them. The component statistics follow the definitions in
+\texttt{scripts/analysis/convergence\_diagnostics.py} in the repository,
+and the transition count depends on the \SI{1}{\pico\second} output
+interval.
+
+\subsection{Charge-regulation cross-check}
+
+The charge-regulation capacitance was computed using two methods, which
+are equivalent by fluctuation-dissipation but exhibit distinct failure
+modes:
+%
+\begin{equation}
+C_\mathrm{fluct} = \langle Z^2 \rangle - \langle Z \rangle^2,
+\qquad
+C_\mathrm{deriv} = -\frac{1}{\ln 10}\,\frac{dZ}{d\mathrm{pH}}.
+\label{eq:capacitance}
+\end{equation}
+%
+The first reflects variance within a single run, whereas the second
+reflects differences between two pH conditions. For perfect sampling of
+a single ideal site with its pKa located midway between the two pH
+values, the secant construction yields a $C_\mathrm{deriv}$ value 18.9
+percent greater than $C_\mathrm{fluct}$. A discrepancy of this magnitude
+is therefore expected from the geometry of the construction. A
+substantially larger discrepancy, or one of the opposite sign, was
+treated as a sign of inadequate sampling. This benchmark holds for a
+single ideal site whose pKa lies midway between the two pH values. A
+29-site system mixes contributions with different pKa values, for which
+opposite-sign discrepancies can arise from the secant construction
+alone, so the test should be read as indicative rather than diagnostic,
+and we do not state the size of discrepancy it could detect.
+
+\subsection{Proton linkage}
+
+The proton linkage at each site was calculated as the difference in
+protonation fraction between the unbound and bound states. The signed
+contributions were then summed and compared with the calorimetric value.
+Linkage was converted into a free-energy slope using the Wyman
+relation~\cite{wyman1964},
+%
+\begin{equation}
+\frac{\partial \Delta G}{\partial \mathrm{pH}} = -2.303\,RT\,\Delta\nu .
+\label{eq:wyman}
+\end{equation}
+%
+Apparent pKa values were obtained by inverting the
+Hen\-der\-son--Has\-sel\-balch relation at a single pH,
+%
+\begin{equation}
+\mathrm{pKa} = \mathrm{pH} + \log_{10}\!\left[\frac{f}{1-f}\right].
+\label{eq:hh}
+\end{equation}
+%
+This assumes
+unit-slope titration, which interacting histidines need not show, so the
+result is an apparent single-site value rather than a macroscopic pKa
+for coupled tautomeric sites. The logit transform also makes the
+uncertainty asymmetric near $f = 0$ or $f = 1$, and we propagate it
+linearly. Values derived under the two pH conditions were intended as an
+internal consistency check and were not averaged; we do not report the
+outcome of that check.
+
+\subsection{Opposite-start protocol}
+
+A trajectory that does not adequately sample the relevant states will
+retain memory of its initial condition, such that the resulting estimate
+may appear stable while providing little information about the
+equilibrium distribution. Each system was therefore simulated twice,
+with all histidines initially neutral or initially protonated, and the
+resulting trajectories were compared for each site. At these trajectory
+lengths, this provides a stringent test of sampling, since a site that
+samples adequately should lose memory of its initial protonation state,
+whereas an insufficiently sampled site will not.
+
+\subsection{Replicates}
+
+Replicates differ only by their random seeds, while the mdp files are
+byte-identical across replicates within the same condition. They are
+independent stochastic realizations from a common starting structure,
+rather than independently equilibrated ensembles. Fresh velocities come
+from NVT equilibration, which generates them using \texttt{gen-vel = yes}, and by \texttt{grompp}, which
+draws a distinct $\lambda$ velocity seed for each build. The mdp files
+contain no \texttt{gen-seed} line, so the GROMACS default of $-1$
+applies and a fresh seed is drawn at each build.
+
+\subsection{Compute environment}
+
+Production simulations were performed on an Apple Silicon MacBook Pro
+and free-tier cloud GPUs using the GROMACS constant-pH fork, version
+2021-beta1-dev, built from commit 28807b1, dated 9 April 2025, available
+at \url{https://gitlab.com/gromacs-constantph/constantph}. The local
+version was compiled in single precision with ARM\_NEON\_ASIMD SIMD,
+OpenMP and FFTW 3.3.8, and was run without GPU acceleration.
+
+\subsection{GPU throughput}
+
+Throughput was measured on rented Tesla T4 GPUs with compute capability
+7.5. The bound complex ran at 14.24 ns/day at pH 6.5 and 14.07 ns/day at
+pH 7.4, whereas the free pMHC ran at 72.09 and 74.18 ns/day,
+respectively. Each figure comes from a single short segment, so the
+differences between the two pH conditions lie within run-to-run
+variation and only the leading two digits should be relied on. The bound system contained 273,966 atoms, 4.8 times more
+than the free pMHC with 56,684 atoms. Accordingly, the cost per
+simulated nanosecond was approximately fivefold higher for the bound
+complex, at \$0.256 compared with \$0.051 for the free pMHC. These
+follow from the rental price and the throughput as
+price $\times$ 24 / (ns per day), with the cards rented at \$0.152 per
+hour. Trajectory storage requirements
+showed a similar difference, with \SI{41.1}{\mega\byte} per nanosecond
+for the complex and \SI{8.4}{\mega\byte} per nanosecond for the free
+pMHC. GPU wait time accounted for 23.3\% and 23.7\% of the complex runs
+at pH 6.5 and pH 7.4, respectively, compared with 17.5\% and 13.3\% of
+the free pMHC runs.
+
+The OpenMP thread count had a large effect on performance. On a single
+rented card, the same bound system achieved
+9.58, 12.05 and 13.26 ns/day under 2, 4 and 8 OpenMP threads, and 1.46
+ns/day under 32 (Figure~\ref{fig:performance}D). All four settings used
+the same machine and the same checkpoint, so the thread count was not
+confounded with the hardware. This variation arose because the container
+reported the total number of host cores rather than the CPU share
+allocated to the container. This machine reported 32 cores despite a
+cgroup quota of 10.24, so requesting 32 threads cost a factor of 9.1
+relative to the best setting measured. The rule we drew from this is to set the
+thread count to no more than the cgroup quota in
+\texttt{/sys/\allowbreak fs/\allowbreak cgroup/\allowbreak cpu.max}, or the cpuset size where one applies,
+falling back to the reported core count when that file reads
+\texttt{max}. We did not test core affinity or pinning, so this result
+concerns thread count alone. The run at 32 threads was stopped manually after 75
+minutes, and its rate is therefore the value GROMACS reports for the
+steps completed rather than for a fixed target segment.
+
+The $\lambda$-update cost recorded in the GROMACS Constant pH timer was a
+small fraction of wall time: 1.8\% and 1.7\% for the bound complex
+at pH 6.5 and 7.4, respectively, and for 6.4\% and 6.6\% for the free
+pMHC system (Figure~\ref{fig:performance}B). This fraction was larger
+for the smaller system because the cost of the per-coordinate $\lambda$
+updates was nearly fixed, whereas the cost of core force evaluation
+scaled with atom number. This timer does not capture work booked under
+the force, PME or communication rows, so it is not a measure of total
+constant-pH overhead; that would need a matched fixed-protonation run on
+the same card, which we did not perform. Sustained throughput over extended runs was
+consistent with the short benchmark. Three free-pMHC replicates achieved
+72.1 to 73.3 ns/day across consecutive one-hour intervals. The free TCR
+system was not benchmarked, and no simulation rate is therefore
+reported. These figures show that the workflow can be executed and
+benchmarked cheaply. They do not show that a converged estimate can be:
+at 14.24 ns/day a single \SI{1}{\micro\second} bound trajectory would
+take about 70 GPU-days and roughly \$256 at this price, before
+multiplying by opposite starts, replicates, two pH values and the free
+systems.
+
+\begin{figure*}[tb]
+\centering
+\includegraphics[width=\linewidth]{fig_performance}
+\caption{Cost of a constant-pH trajectory on one Tesla T4, for the bound
+complex (273,966 atoms) and the free pMHC (56,684 atoms) at both pH
+values. (A) Throughput. (B) The Constant pH row of the GROMACS cycle
+accounting as a percentage of total wall time. (C) Cost per nanosecond
+at the rental price of the benchmark machine. (D) The bound complex at
+pH 6.5 on one card at four OpenMP thread counts, measured within a
+single rental so that the thread count is not confounded with the
+hardware; the dashed line marks that machine's cgroup CPU quota of 10.24
+cores against an advertised 32. Each bar in A to C is a single measured
+\SI{0.05}{\nano\second} segment under eight OpenMP threads rather than a
+mean of repeats, so no error bars are shown. The pH 7.4 bars are hatched
+as well as coloured because the two colours are not separable in
+greyscale print.}
+\label{fig:performance}
+\end{figure*}
+
+\section{Results}
+
+The constant-pH $\lambda$-dynamics trajectories were analyzed to
+quantify site-specific protonation states, calculate the net linkage and
+compare it with calorimetric measurements, assess convergence of
+sampling at each site, and validate charge-regulation fluctuations.
+
+\subsection{Agreement with calorimetry}
+
+\begin{table*}[tb]
+\centering
+\caption{Predicted proton linkage at His151 placed beside the
+calorimetric measurements of Armstrong and
+Baker~\cite{armstrong2007}. The two columns differ in scope: this work
+reports one site, whereas calorimetry reports the whole complex. The
+final column gives the separation between them and is not a test of
+agreement. Every $\sigma$ in this table is computed
+from a within-trajectory block error. It contains no run-to-run term, so
+it states the precision of a single trajectory and not the
+reproducibility of the measurement. The same applies to the
+$\partial\Delta G/\partial\mathrm{pH}$ figure quoted in the text.}
+\label{tab:benchmark}
+\begin{tabular}{lccc}
+\toprule
+Observable & This work (His151 only) & Armstrong and Baker 2007 (whole complex) & Separation \\
+\midrule
+$\Delta\nu$ at pH 7.4 & $0.366 \pm 0.061$ H$^+$ & $0.28 \pm 0.01$ & 1.4$\sigma$ \\
+$\Delta\nu$ at pH 6.5 & $0.165 \pm 0.230$ H$^+$ & $0.22 \pm 0.01$ (pH 6.4) & unresolved \\
+Free pKa              & $7.35 \pm 0.24$         & $7.53 \pm 0.05$ & 0.8$\sigma$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Three independently seeded free-pMHC replicates at pH 6.5 yielded 8.7,
+16.4, and \SI{27.0}{\nano\second} of usable $\lambda$ trajectory.
+Variability among these independent replicates provides a measure of
+reproducibility across simulations and captures sampling variation not
+accounted for by block errors estimated from a single trajectory
+(Figure~\ref{fig:reproducibility}).
+
+\begin{figure*}[tb]
+\centering
+\includegraphics[width=\linewidth]{fig_reproducibility}
+\caption{Output of three independently seeded free-pMHC replicates at pH
+6.5, across all 54 titratable $\lambda$ coordinates. (A) The first and
+last readable $\lambda$ sample of each replicate. These are spans rather
+than continuous coverage, because the stitched series is gapped wherever
+a retrieved energy part would not read. (B) Between-replicate standard
+deviation of $\lambda$ for every coordinate, ranked; the dashed line is
+the median, 0.0227. (C) The same standard deviation plotted against the
+mean $\lambda$ to which it corresponds. No burn-in was discarded.}
+\label{fig:reproducibility}
+\end{figure*}
+
+At pH 7.4, the predicted release at His151, $0.366 \pm 0.061$ H$^+$,
+lies $1.4\sigma$ from the calorimetric value of $0.28 \pm 0.01$ H$^+$.
+Calorimetry constrains the summed exchange of every ionizable group in
+the complex and cannot attribute it to a residue, so this proximity
+bounds the His151 contribution rather than validating it. At pH 6.5, the predicted release, $0.165 \pm 0.230$
+H$^+$, could not be resolved because its uncertainty exceeds the
+estimated value, likely owing to limited sampling rather than a physical
+discrepancy. Applying the Wyman linkage relation to the His151 linkage gave a
+free-energy slope of $\partial \Delta G/\partial \mathrm{pH} = -0.503 \pm
+0.083$ kcal/mol per pH unit, $6.0\sigma$ different from zero. This is
+the response attributable to His151 alone. It equals the binding
+free-energy response of the complex only if the tracked and untracked
+sites contribute no further net linkage. The slope is $-2.303RT\Delta\nu$,
+so $6.0\sigma$ restates the ratio $0.366/0.061$ and is not independent
+evidence of a nonzero effect.
+
+Every value in Table~\ref{tab:benchmark} is a \SI{10}{\nano\second} run
+average, not a plateau value. Three results below bear on the same
+quantity and are not included in the $\pm 0.061$: burn-in choice moves
+the release from 0.26 to 0.40 H$^+$, extending the free runs moved
+His151 by up to 0.093, and the pH 7.4 runs drift. Any of these exceeds
+the quoted block error, so the separation from the calorimetric value
+should be read with that in mind. This significance reflects the precision within individual
+trajectories and does not include variability between runs.
+
+\subsection{Site resolution}
+
+Using convergence gating, we classified 8 of 29 tracked sites in the
+bound complex at pH 6.5 as determined, 5 as marginal, 6 as
+undetermined, and 10 as pinned at extreme protonation fractions. In the
+free pMHC system, only 3 of 20 sites were classified as determined.
+Pinned sites remained at one protonation endpoint throughout the sampled
+window. For histidines this held from both starting states, whereas
+pinned aspartate, glutamate and lysine sites were not started from
+opposite states. At these trajectory lengths a site held at an endpoint
+by a slow rotamer is indistinguishable from one that is saturated at
+equilibrium, so we do not read the pinned class as evidence of
+non-titrating behaviour. We report these counts for the bound complex at
+pH 6.5 only; the corresponding counts at pH 7.4 and for the free TCR are
+not given.
+
+\subsection{Opposite-start agreement}
+
+We assessed the internal consistency of simulations initiated from
+opposite protonation states. Of 107 site pairs, 103 converged to the
+same final protonation state when initialized in neutral or protonated
+states. Under a strict identity criterion that did not account for
+effect size, 83 pairs matched, so 24 of 107 pairs disagree under that
+criterion. We do not define either criterion, its tolerance or its
+comparison window, we do not identify the disagreeing sites or state
+whether His151 is among them, and we do not account for the 107 pairs by
+system and pH. Opposite starts were applied only to histidines, so pairs
+that never began apart are included in the count. For the bound system
+at pH 7.4, runs initiated from opposite states agreed within 0.005 in
+protonation fraction, for an observable and a set of residues we do not
+name. Varying the fraction of burn-in discarded from 0\% to 50\%
+changed the predicted proton release from 0.26 to 0.40 H$^+$. That
+spread is wider than the $\pm 0.061$ block error quoted for the same
+quantity and it brackets the calorimetric value, so the choice of
+burn-in convention, and not only the trajectory noise, sets the
+reported figure.
+
+\subsection{Charge regulation}
+
+\begin{table*}[tb]
+\centering
+\caption{Charge-regulation capacitance estimated from within-run
+fluctuations.}
+\label{tab:charge}
+\begin{tabular}{lccccc}
+\toprule
+System & pH & Sites & $\langle Z \rangle$ & $C_\mathrm{fluct}$ & $n_\mathrm{eff}$ \\
+\midrule
+Complex & 6.5 & 29 & 2.411    & $1.339 \pm 0.178$ & 115 \\
+Complex & 7.4 & 29 & $-0.493$ & $0.997 \pm 0.202$ &  50 \\
+pMHC    & 6.5 & 20 & 1.362    & $1.133 \pm 0.357$ &  21 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:charge} carries no $C_\mathrm{deriv}$ column, no
+uncertainty on $\langle Z \rangle$ or on the secant, and no numerical
+acceptance rule, and it omits the free pMHC at pH 7.4 and the free TCR
+entirely, so neither verdict can be reproduced from it. From the complex
+means, $C_\mathrm{deriv}$ is about 1.40, which sits close to
+$C_\mathrm{fluct}$ at pH 6.5 but well above it at pH 7.4, so whether the
+bound complex passes depends on which comparison is taken. The free pMHC
+is called a failure on the strength of its effective sample size,
+$n_\mathrm{eff} = 21$, which is a sampling statistic rather than the
+outcome of the cross-check. Restricted sampling in the unbound state is
+one explanation for the discrepancy; the secant construction and the
+definition of $Z$ are others we have not excluded.
+
+\section{Limitations}
+
+The primary limitation of this study is the short duration of the
+trajectories relative to the timescales required for convergence of
+constant-pH MD simulations. Buslaev and co-workers~\cite{buslaev2022}
+showed that simulations using CHARMM36m require trajectories on the
+microsecond timescale to adequately sample protonation states, owing to
+high torsional barriers in side chains. The \SI{10}{\nano\second}
+trajectories analyzed here are 100-fold shorter than the
+\SI{1}{\micro\second} scale that work reports as necessary, which is two
+orders of magnitude. Thus, although the simulations can support observations
+at localized sites and relative trends, they provide limited precision
+for absolute pKa estimates. In particular, the acidic bound state
+remains unresolved: the four runs at pH 6.5 span values from 0.487 to
+0.943, indicating a range of sampled behavior rather than a converged
+value. The pH 7.4 runs also exhibit drift over time, and analysis of the
+second halves alone would yield lower release values, indicating that
+the reported values represent run averages rather than plateau values.
+Extending the free trajectories from 10 to \SI{50}{\nano\second} shifted
+the value for His151 by up to 0.093. The bound trajectories were limited
+to \SI{10}{\nano\second}, and the same convergence test was therefore
+not performed for this state. These estimates are restricted to His151,
+and other sites may also change with additional sampling. Accordingly,
+this work does not determine the proton balance of the full complex.
+
+Three further limits apply to the quantities themselves. First, the
+convergence gate classifies sites, but we do not state how marginal or
+undetermined sites enter a summed linkage, and we do not report the gate
+class of His151 in each ensemble, so the headline figure is not shown to
+pass our own criteria. Second, the effective sample size and the
+transition count are computed on the $\lambda$ coordinates, whereas the
+reported populations are thresholded at $\lambda > 0.8$. Motion within a
+single basin, and HSD to HSE tautomer changes that move no proton, can
+satisfy the gate without the proton count changing, so the number of
+sites called determined may be overstated. Third, we describe the quoted
+uncertainties as within-trajectory block errors but do not give the rule
+by which the bound, free pMHC and free TCR variances were combined, how
+runs of unequal length were weighted, or whether covariance between
+sites was retained, so the quoted precision cannot be reproduced from
+the manuscript alone. The
+limited trajectory duration is expected to restrict sampling of
+side-chain rotamers coupled to protonation transitions.
+
+The replicate evidence is narrower than the claims it supports. The only
+replicates are three free-pMHC runs at pH 6.5, of unequal usable length
+and summarised as a median between-replicate standard deviation of raw
+$\lambda$ across 54 coordinates. There are no replicates of the bound
+complex, of pH 7.4, or of the free TCR, so no between-run term is
+available for the condition behind the headline value. Opposite starts
+test memory of the initial protonation rather than seed-to-seed
+variance.
+
+Several settings were adopted without testing: the 0.8 endpoint
+threshold, the \SI{5.0}{\kilo\joule\per\mole} barrier, the initial
+aspartate, glutamate and lysine states, and the gate thresholds
+themselves. Sensitivity to trajectory length was assessed for the free
+runs only. We also do not provide a run-level manifest mapping each
+trajectory to the values it feeds, including which runs give the 0.487
+to 0.943 acidic range, and the stitched $\lambda$ series carry gaps
+wherever an energy part would not read, whose extent and treatment in
+the averages, block errors and transition counts we do not report.
+
+\section{Discussion}
+
+By treating protonation states as continuous variables coupled to a
+proton bath, constant-pH molecular dynamics avoids the rigid assumptions
+associated with assigning fixed protonation states before simulation.
+The discrepancy in charge regulation between the bound complex and free
+pMHC may reflect greater conformational flexibility of the unbound state
+impairing sampling convergence. We report no flexibility measure, and
+the secant construction and the definition of $Z$ could produce the same
+discrepancy, so this remains one explanation among several. Calorimetry of a His151Gln or His151Phe variant would test the
+prediction that proton release at pH 7.4 falls by roughly the His151
+contribution, provided affinity and structure are preserved. A
+substitution can also alter local structure, hydration and the pKa
+values of neighbouring groups, so a change in bulk linkage would not by
+itself equal the wild-type contribution of His151.
+
+\section{Conclusions}
+
+This workflow applies constant-pH $\lambda$-dynamics to one TCR--pMHC
+complex and supplies diagnostics for judging when a per-site linkage
+estimate is usable. At \SI{10}{\nano\second} it yields a provisional
+assignment centred on His151. His151
+emerges as a candidate site rather than an established main contributor,
+because we report no per-site ranking and no sum over the tracked sites.
+What the protocol demonstrates is that constant-pH simulations can place
+a residue-level estimate on a quantity bulk calorimetry reports only as
+a total.
+
+% BEFORE SUBMISSION: tag a release, archive it with a Zenodo DOI, and cite
+% the DOI and commit hash below. A bare branch URL can change after
+% publication, so it cannot guarantee the files match the paper.
+\section*{Data and code availability}
+
+Simulation input files, analysis scripts, and the code used for figure
+generation are available at \githubrepository. Starting coordinates were
+retrieved from the RCSB Protein Data Bank using accession code 1AO7.
+
+\section*{Author Contributions}
+
+Smyan Reddy and Jinto Fong designed the study, performed simulations,
+analyzed the data, and drafted the manuscript.
+
+For a more detailed description of author contributions, see the GitHub
+issue tracking and changelog at \githubrepository.
+
+\section*{Other Contributions}
+
+For a more detailed description of contributions from the community and
+others, see the GitHub issue tracking and changelog at
+\githubrepository.
+
+\section*{Potentially Conflicting Interests}
+
+The authors declare no potentially conflicting interests.
+
+\section*{Funding Information}
+
+This work received no external funding. All calculations were performed
+on personal computers, free-tier cloud GPUs, and rented cloud GPU time
+purchased on personal accounts. No institutional high-performance
+computing resources were used.
+
+\section*{Declaration of AI use}
+
+Artificial intelligence tools were used during manuscript preparation to
+assist with code scaffolding and to verify simulation parameters against
+raw output files. The authors drafted, reviewed, and revised all text,
+arguments, interpretations of results, and conclusions.
+
+\section*{Author Information}
+\makeorcid
+
+\bibliography{references}
+
+\end{document}
